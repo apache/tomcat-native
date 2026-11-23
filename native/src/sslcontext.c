@@ -1827,6 +1827,10 @@ static int SSL_cert_verify(X509_STORE_CTX *ctx, void *arg) {
     SSL *ssl = X509_STORE_CTX_get_ex_data(ctx, SSL_get_ex_data_X509_STORE_CTX_idx());
     tcn_ssl_ctxt_t *c = SSL_get_app_data2(ssl);
 
+    // Fail closed if there is no Java verifier available for this context
+    if (c == NULL || c->verifier == NULL || c->verifier_method == NULL) {
+        return 0;
+    }
 
     // Get a stack of all certs in the chain
     STACK_OF(X509) *sk = X509_STORE_CTX_get0_untrusted(ctx);
