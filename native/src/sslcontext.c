@@ -118,8 +118,14 @@ int ssl_callback_ServerNameIndication(SSL *ssl, int *al, tcn_ssl_ctxt_t *c)
     (*env)->DeleteLocalRef(env, hostname);
 
     if (new_ssl_context != 0 && new_ssl_context != original_ssl_context) {
+        tcn_ssl_conn_t *con = (tcn_ssl_conn_t *)SSL_get_app_data(ssl);
         new_c = J2P(new_ssl_context, tcn_ssl_ctxt_t *);
         SSL_set_SSL_CTX(ssl, new_c->ctx);
+        /* Ensure the verify callbacks use the settings of the selected host */
+        SSL_set_app_data2(ssl, new_c);
+        if (con != NULL) {
+            con->ctx = new_c;
+        }
     }
 
     return SSL_TLSEXT_ERR_OK;
@@ -206,8 +212,15 @@ give_up:
         (*env)->DeleteLocalRef(env, hostname);
         if (new_ssl_context != 0 && new_ssl_context != original_ssl_context) {
             SSL_CTX *ctx;
+            tcn_ssl_conn_t *con = (tcn_ssl_conn_t *)SSL_get_app_data(ssl);
             new_c = J2P(new_ssl_context, tcn_ssl_ctxt_t *);
             ctx = SSL_set_SSL_CTX(ssl, new_c->ctx);
+
+            /* Ensure the verify callbacks use the settings of the selected host */
+            SSL_set_app_data2(ssl, new_c);
+            if (con != NULL) {
+                con->ctx = new_c;
+            }
 
             /* Copied from httpd (modules/ssl/ssl_engine_kernel.c) */
             SSL_set_options(ssl, SSL_CTX_get_options(ctx));
