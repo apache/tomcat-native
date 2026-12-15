@@ -126,6 +126,13 @@ int ssl_callback_ServerNameIndication(SSL *ssl, int *al, tcn_ssl_ctxt_t *c)
         if (con != NULL) {
             con->ctx = new_c;
         }
+        /*
+         * Use the session ID context of the selected host so that a session
+         * established with one host can not be resumed with another.
+         */
+        if (SSL_num_renegotiations(ssl) == 0) {
+            SSL_set_session_id_context(ssl, &(new_c->context_id[0]), sizeof new_c->context_id);
+        }
     }
 
     return SSL_TLSEXT_ERR_OK;
@@ -230,8 +237,14 @@ give_up:
                 (SSL_num_renegotiations(ssl) == 0)) {
                 SSL_set_verify(ssl, SSL_CTX_get_verify_mode(ctx), SSL_CTX_get_verify_callback(ctx));
             }
+            /*
+             * Use the session ID context of the selected host so that a
+             * session established with one host can not be resumed with
+             * another. This callback is called before OpenSSL looks for a
+             * session to resume.
+             */
             if (SSL_num_renegotiations(ssl) == 0) {
-                SSL_set_session_id_context(ssl,  &(c->context_id[0]), sizeof c->context_id);
+                SSL_set_session_id_context(ssl, &(new_c->context_id[0]), sizeof new_c->context_id);
             }
         }
     }
@@ -364,9 +377,25 @@ TCN_IMPLEMENT_CALL(jlong, SSLContext, make)(TCN_STDARGS, jlong pool,
     /* Longer session timeout */
     SSL_CTX_set_timeout(c->ctx, 14400);
 
-    EVP_Digest((const unsigned char *)SSL_DEFAULT_VHOST_NAME,
-               (unsigned long)((sizeof SSL_DEFAULT_VHOST_NAME) - 1),
-               &(c->context_id[0]), NULL, EVP_sha1(), NULL);
+    /*
+     * OpenSSL only resumes a session if the session ID context of the session
+     * is the same as the session ID context of the connection. Each context
+     * may be configured with different requirements for client certificate
+     * verification so each context has a different session ID context. A
+     * session that was established with one context can then not be resumed
+     * with another. setContextId() replaces this with a value derived from an
+     * ID provided by the caller.
+     */
+    if (RAND_bytes(&(c->context_id[0]), sizeof c->context_id) <= 0) {
+        char err[TCN_OPENSSL_ERROR_STRING_LENGTH];
+        ERR_error_string_n(SSL_ERR_get(), err, TCN_OPENSSL_ERROR_STRING_LENGTH);
+        if (c->bio_os != NULL) {
+            BIO_free(c->bio_os);
+        }
+        SSL_CTX_free(ctx);
+        tcn_Throw(e, "Unable to generate SSL session ID context (%s)", err);
+        goto init_failed;
+    }
 
     /* Set default Certificate verification level
      * and depth for the Client Authentication

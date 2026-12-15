@@ -84,7 +84,6 @@
 #define SSL_BIO_FLAG_RDONLY     (1<<0)
 #define SSL_BIO_FLAG_CALLBACK   (1<<1)
 #define SSL_DEFAULT_CACHE_SIZE  (256)
-#define SSL_DEFAULT_VHOST_NAME  ("_default_:443")
 #define SSL_MAX_PASSWORD_LEN    (256)
 
 #define SSL_CVERIFY_UNSET           (-1)
